@@ -206,6 +206,19 @@ button:disabled {
   stroke: transparent;
 }
 
+.transition-inspection-labels rect {
+  fill: #fff;
+  stroke: #94a3b8;
+}
+
+.transition-inspection-labels text {
+  fill: #334155;
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
 .edge.redirected .edge-line {
   stroke: #6366f1;
 }

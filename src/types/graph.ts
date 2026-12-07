@@ -22,11 +22,27 @@ export interface StateNode {
   isUserCreated?: boolean;
 }
 
+/** Optional semantic details supplied by the interaction producer. */
+export interface TransitionInteraction {
+  readonly condition?: {
+    readonly trigger?: string;
+    readonly guard?: string;
+    readonly inheritedEnablingConditions?: readonly string[];
+  };
+  readonly action?: {
+    readonly precode?: string;
+    readonly name?: string;
+    readonly behavior?: string;
+    readonly postcode?: string;
+  };
+}
+
 export interface TransitionEdge {
   id: string;
   source: string;
   target: string;
   label?: string;
+  interaction?: TransitionInteraction;
   waypoints: Point[];
   isUserCreated?: boolean;
 }
@@ -70,6 +86,7 @@ export interface ExternalEdgeInput {
   source: string;
   target: string;
   label?: string;
+  interaction?: TransitionInteraction;
 }
 
 export interface ExternalRegionInput {
@@ -111,6 +128,7 @@ export interface VisibleEdge {
   displaySource: string;
   displayTarget: string;
   label?: string;
+  interaction?: TransitionInteraction;
   waypoints: Point[];
   isRedirected: boolean;
   isUserCreated?: boolean;

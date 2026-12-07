@@ -139,6 +139,7 @@ export function projectVisibleGraph(doc: StateMachineDocument): VisibleGraph {
       displaySource,
       displayTarget,
       label: edge.label,
+      ...(edge.interaction && { interaction: edge.interaction }),
       // When redirected to a collapsed circular proxy, render a clean direct path
       // while leaving UnderlyingGraph's original waypoints untouched for expand().
       waypoints: isRedirected ? [] : edge.waypoints.map((p) => ({ x: p.x, y: p.y })),
