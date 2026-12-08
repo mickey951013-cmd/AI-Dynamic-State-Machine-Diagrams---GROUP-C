@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { backend } from './editor/backend';
 import { DiagramCanvas } from './editor/DiagramCanvas';
 import { openPreset, presets } from './editor/presets';
@@ -9,6 +10,11 @@ import {
   trackLatestRequest,
   type OpenedDocument,
 } from './editor/session';
+import {
+  openReferenceWindow,
+  loadReferenceWindow,
+  isReferenceWindow,
+} from './editor/referenceWindow';
 import { useDiagramInteraction } from './editor/useDiagramInteraction';
 import type { LayoutComparison, LayoutMetrics, StateMachineDocument } from './types/graph';
 import { MetricsPanel } from './ui/MetricsPanel';
@@ -23,6 +29,7 @@ export function App() {
   const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
   const editor = useDiagramInteraction(doc, setDoc, notify);
   const lastMetrics = useRef<LayoutMetrics | null>(null);
+
   // Defer O(E^2) metric recomputation while actively dragging so large graphs stay responsive.
   const metrics = useMemo(() => {
     if (!doc) {
@@ -52,6 +59,26 @@ export function App() {
       fail(action, error);
     }
   };
+
+  const referenceLoaded = useRef(false);
+
+  useEffect(() => {
+    if (referenceLoaded.current || !isReferenceWindow()) return;
+
+    referenceLoaded.current = true;
+
+    try {
+      const raw = loadReferenceWindow();
+
+      if (!raw) {
+        throw new Error('Reference data not found.');
+      }
+
+      open('載入參照狀態機', () => openSavedDocument(raw));
+    } catch (error) {
+      fail('載入參照狀態機', error);
+    }
+  }, []);
 
   const [startOpenRequest] = useState(trackLatestRequest);
 
@@ -97,6 +124,23 @@ export function App() {
     <div className="app-shell">
       <header className="app-header">
         <h1>State Machine Diagram Layout Editor</h1>
+        <button
+          type="button"
+          disabled={!doc}
+          onClick={() => {
+            if (!doc) return;
+
+            try {
+              if (!openReferenceWindow(doc)) {
+                throw new Error('Popup window blocked.');
+              }
+            } catch (error) {
+              fail('開啟參照視窗', error);
+            }
+          }}
+        >
+          Open Reference Window
+        </button>
       </header>
       <Toolbar
         presetNames={presets.map((preset) => preset.name)}
