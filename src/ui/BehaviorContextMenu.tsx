@@ -8,9 +8,11 @@ interface Props {
   position: Point;
   onRename: (edgeId: string, newName: string) => void;
   onClose: () => void;
+  onOpenReference?: (name: string) => void;
 }
 
-export function BehaviorContextMenu({ edge, position, onRename, onClose }: Props) {
+export function BehaviorContextMenu({ edge, position, onRename, onClose, onOpenReference }: Props) {
+  const definition = edge.augmentedInteraction?.behavior?.definition;
   const fields = behaviorInspection(edge);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(edge.augmentedInteraction?.behavior?.name ?? '');
@@ -35,7 +37,9 @@ export function BehaviorContextMenu({ edge, position, onRename, onClose }: Props
       <dl className="behavior-menu-details">
         <dt>Precode</dt><dd>{fields.precode}</dd>
         <dt>Name</dt><dd>{fields.name}</dd>
-        <dt>Behavior</dt><dd>{fields.behavior}</dd>
+        <dt>Behavior</dt><dd>{definition?.kind === 'reference' && onOpenReference ? (
+          <button type="button" onClick={() => onOpenReference(definition.value)}>{fields.behavior}</button>
+        ) : fields.behavior}</dd>
         <dt>Postcode</dt><dd>{fields.postcode}</dd>
       </dl>
       {editing ? (

@@ -19,6 +19,8 @@ import { useDiagramInteraction } from './editor/useDiagramInteraction';
 import type { LayoutComparison, LayoutMetrics, StateMachineDocument } from './types/graph';
 import { MetricsPanel } from './ui/MetricsPanel';
 import { Toolbar } from './ui/Toolbar';
+import { ReferenceRegistry } from './references/referenceRegistry';
+import { sequenceReferenceGraph } from './editor/sequenceReferenceGraph';
 import { BehaviorContextMenu } from './ui/BehaviorContextMenu';
 
 const SAVE_FILE_NAME = 'state-machine-layout.json';
@@ -51,10 +53,49 @@ export function App() {
   const open = (action: string, produce: () => OpenedDocument) => {
     try {
       const opened = produce();
-      setDoc(opened.doc);
+      const existingId = opened.doc.metadata?.modelId;
+      const modelId = typeof existingId === 'string' && existingId.trim()
+        ? existingId.trim() : crypto.randomUUID();
+      const nextDoc: StateMachineDocument = {
+        ...opened.doc,
+        metadata: {
+          ...opened.doc.metadata,
+          modelId
+        }
+      };
+      const definitions = nextDoc.metadata?.referenceDefinitions;
+
+      if (Array.isArray(definitions)) {
+        const registry = new ReferenceRegistry(modelId);
+        const existingNames = new Set(
+          registry.list().map(item => item.name)
+        );
+
+        for (const definition of definitions) {
+          if (
+            !definition ||
+            typeof definition.name !== 'string' ||
+            typeof definition.processAlgebra !== 'string' ||
+            !definition.name.trim() ||
+            !definition.processAlgebra.trim()
+          ) {
+            throw new Error('Invalid reference definition.');
+          }
+        }
+
+        for (const definition of definitions) {
+          const name = definition.name.trim();
+
+          if (!existingNames.has(name)) {
+            registry.create(name, definition.processAlgebra);
+            existingNames.add(name);
+          }
+        }
+}
+      setDoc(nextDoc);
       setComparison(opened.comparison);
       editor.reset();
-      editor.fitToView(opened.doc);
+      editor.fitToView(nextDoc);
       notify(opened.notice ?? `${action}完成。`);
     } catch (error) {
       fail(action, error);
@@ -85,6 +126,19 @@ export function App() {
   const behaviorEdge = behaviorMenu
     ? doc?.edges.find((edge) => edge.id === behaviorMenu.edgeId)
     : undefined;
+
+  const openNamedReference = (name: string) => {
+    try {
+      const modelId = doc?.metadata?.modelId;
+      if (typeof modelId !== 'string') throw new Error('Model ID missing.');
+      const definition = new ReferenceRegistry(modelId).resolve(name);
+      const opened = openExternalGraph(sequenceReferenceGraph(definition, modelId));
+      if (!openReferenceWindow(opened.doc)) throw new Error('Popup window blocked.');
+      editor.closeMenu();
+    } catch (error) {
+      fail('開啟參照 ' + name, error);
+    }
+  };
 
   const [startOpenRequest] = useState(trackLatestRequest);
 
@@ -129,7 +183,7 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <h1>State Machine Diagram Layout Editor</h1>
+        <h1>State Machine Diagram Layout Editor{typeof doc?.metadata?.referenceName === 'string' ? `: ${doc.metadata.referenceName}` : ''}</h1>
         <button
           type="button"
           disabled={!doc}
@@ -185,6 +239,7 @@ export function App() {
               edge={behaviorEdge}
               position={{ x: behaviorMenu.x, y: behaviorMenu.y }}
               onRename={editor.renameTransitionInteraction}
+              onOpenReference={openNamedReference}
               onClose={editor.closeMenu}
             />
           )}
