@@ -5,6 +5,7 @@ import type {
   StateMachineDocument,
   StateNode,
   TransitionEdge,
+  TransitionInteraction,
 } from '../types/graph';
 import { parseAugmentedInteraction } from './augmentedInteraction';
 
@@ -14,6 +15,32 @@ const DEFAULT_COLLAPSED_RADIUS = 36;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function interactionText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function readInteraction(raw: unknown): { interaction?: TransitionInteraction } {
+  if (!isRecord(raw)) return {};
+  const { condition, action } = raw;
+  return {
+    interaction: {
+      condition: isRecord(condition) ? {
+        trigger: interactionText(condition.trigger),
+        guard: interactionText(condition.guard),
+        inheritedEnablingConditions: Array.isArray(condition.inheritedEnablingConditions)
+          ? condition.inheritedEnablingConditions.filter((value): value is string => typeof value === 'string')
+          : undefined,
+      } : undefined,
+      action: isRecord(action) ? {
+        precode: interactionText(action.precode),
+        name: interactionText(action.name),
+        behavior: interactionText(action.behavior),
+        postcode: interactionText(action.postcode),
+      } : undefined,
+    },
+  };
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -214,6 +241,7 @@ export function importExternalGraph(
       target: e.target,
       label: typeof e.label === 'string' ? e.label : undefined,
       augmentedInteraction: parseAugmentedInteraction(e.augmentedInteraction),
+      ...readInteraction(e.interaction),
       waypoints: [],
       isUserCreated: false,
     };
@@ -396,6 +424,7 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
       target: e.target,
       label: typeof e.label === 'string' ? e.label : undefined,
       augmentedInteraction: parseAugmentedInteraction(e.augmentedInteraction),
+      ...readInteraction(e.interaction),
       waypoints: e.waypoints.map((wp, wIdx) =>
         parsePoint(wp, `edge ${e.id}.waypoints[${wIdx}]`),
       ),

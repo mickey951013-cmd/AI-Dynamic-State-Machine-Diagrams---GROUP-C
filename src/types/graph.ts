@@ -25,17 +25,41 @@ export interface StateNode {
 /**
  * Shared, structured transition data expected from the process-algebra converter.
  * Optional because older Group M diagrams contain only a free-form edge label.
- * This is an integration proposal, not a parser for process algebra syntax.
  */
 export interface AugmentedInteraction {
-  condition?: { trigger?: string; guard?: string; inheritedGuards?: string[] };
-  wrapper?: { precode?: string; postcode?: string };
+  condition?: {
+    trigger?: string;
+    guard?: string;
+    inheritedGuards?: string[];
+  };
+  wrapper?: {
+    precode?: string;
+    postcode?: string;
+  };
   behavior?: {
     /** Interaction's human-readable name, editable by Group C Member 2. */
     name?: string;
-    /** Optional diagram-specific name; edited by another component. */
+    /** Optional diagram-specific name. */
     smdName?: string;
-    definition?: { kind: 'reference' | 'callSignature'; value: string };
+    definition?: {
+      kind: 'reference' | 'callSignature';
+      value: string;
+    };
+  };
+}
+
+/** Optional semantic details supplied by the interaction producer. */
+export interface TransitionInteraction {
+  readonly condition?: {
+    readonly trigger?: string;
+    readonly guard?: string;
+    readonly inheritedEnablingConditions?: readonly string[];
+  };
+  readonly action?: {
+    readonly precode?: string;
+    readonly name?: string;
+    readonly behavior?: string;
+    readonly postcode?: string;
   };
 }
 
@@ -44,6 +68,7 @@ export interface TransitionEdge {
   source: string;
   target: string;
   label?: string;
+  interaction?: TransitionInteraction;
   waypoints: Point[];
   augmentedInteraction?: AugmentedInteraction;
   isUserCreated?: boolean;
@@ -88,6 +113,7 @@ export interface ExternalEdgeInput {
   source: string;
   target: string;
   label?: string;
+  interaction?: TransitionInteraction;
   augmentedInteraction?: AugmentedInteraction;
 }
 
@@ -130,6 +156,8 @@ export interface VisibleEdge {
   displaySource: string;
   displayTarget: string;
   label?: string;
+  interaction?: TransitionInteraction;
+  augmentedInteraction?: AugmentedInteraction;
   waypoints: Point[];
   isRedirected: boolean;
   isUserCreated?: boolean;

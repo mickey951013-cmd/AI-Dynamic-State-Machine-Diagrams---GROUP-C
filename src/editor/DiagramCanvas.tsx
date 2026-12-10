@@ -2,6 +2,7 @@
 import type { MouseEvent, PointerEvent, Ref } from 'react';
 import type { Point, VisibleEdge, VisibleGraph, VisibleNode, VisibleRegion } from '../types/graph';
 import { boxCenter, drawEdges, polylineMidpoint, polylinePath, type Viewport } from './geometry';
+import { TransitionInspectionLabels } from './TransitionInspectionLabels';
 import type { Mode, Selection } from './useDiagramInteraction';
 
 export interface CanvasHandlers {
@@ -115,11 +116,18 @@ export function DiagramCanvas({
               onDoubleClick={(event) => handlers.onEdgeDoubleClick(event, edge)}
               onContextMenu={(event) => handlers.onEdgeContextMenu(event, edge)}
             >
-              <title>{`${edge.originalSource} → ${edge.originalTarget}${edge.label ? `：${edge.label}` : ''}`}</title>
               <path className="edge-line" d={path} markerEnd={`url(#${selected ? 'arrow-selected' : 'arrow'})`} />
               {/* Wide invisible stroke so thin lines are easy to hit at any zoom. */}
-              <path className="edge-hit" d={path} strokeWidth={14 / viewport.scale} />
-              {edge.label && (
+              <path className="edge-hit" d={path} strokeWidth={14 / viewport.scale}>
+                <title>{`${edge.originalSource} → ${edge.originalTarget}${edge.label ? `：${edge.label}` : ''}`}</title>
+              </path>
+              {edge.interaction ? (
+                <TransitionInspectionLabels
+                  interaction={edge.interaction}
+                  points={points}
+                  nodes={graph.nodes}
+                />
+              ) : edge.label ? (
                 <text
                   className="edge-label"
                   x={polylineMidpoint(points).x}
@@ -127,7 +135,7 @@ export function DiagramCanvas({
                 >
                   {edge.label}
                 </text>
-              )}
+              ) : null}
             </g>
           );
         })}
