@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { backend } from './editor/backend';
 import { DiagramCanvas } from './editor/DiagramCanvas';
 import { openPreset, presets } from './editor/presets';
@@ -9,10 +10,18 @@ import {
   trackLatestRequest,
   type OpenedDocument,
 } from './editor/session';
+import {
+  openReferenceWindow,
+  loadReferenceWindow,
+  isReferenceWindow,
+} from './editor/referenceWindow';
 import { useDiagramInteraction } from './editor/useDiagramInteraction';
 import type { LayoutComparison, LayoutMetrics, StateMachineDocument } from './types/graph';
 import { MetricsPanel } from './ui/MetricsPanel';
 import { Toolbar } from './ui/Toolbar';
+import { ReferenceRegistry } from './references/referenceRegistry';
+import { sequenceReferenceGraph } from './editor/sequenceReferenceGraph';
+import { BehaviorContextMenu } from './ui/BehaviorContextMenu';
 
 const SAVE_FILE_NAME = 'state-machine-layout.json';
 
@@ -23,6 +32,7 @@ export function App() {
   const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
   const editor = useDiagramInteraction(doc, setDoc, notify);
   const lastMetrics = useRef<LayoutMetrics | null>(null);
+
   // Defer O(E^2) metric recomputation while actively dragging so large graphs stay responsive.
   const metrics = useMemo(() => {
     if (!doc) {
@@ -43,13 +53,90 @@ export function App() {
   const open = (action: string, produce: () => OpenedDocument) => {
     try {
       const opened = produce();
-      setDoc(opened.doc);
+      const existingId = opened.doc.metadata?.modelId;
+      const modelId = typeof existingId === 'string' && existingId.trim()
+        ? existingId.trim() : crypto.randomUUID();
+      const nextDoc: StateMachineDocument = {
+        ...opened.doc,
+        metadata: {
+          ...opened.doc.metadata,
+          modelId
+        }
+      };
+      const definitions = nextDoc.metadata?.referenceDefinitions;
+
+      if (Array.isArray(definitions)) {
+        const registry = new ReferenceRegistry(modelId);
+        const existingNames = new Set(
+          registry.list().map(item => item.name)
+        );
+
+        for (const definition of definitions) {
+          if (
+            !definition ||
+            typeof definition.name !== 'string' ||
+            typeof definition.processAlgebra !== 'string' ||
+            !definition.name.trim() ||
+            !definition.processAlgebra.trim()
+          ) {
+            throw new Error('Invalid reference definition.');
+          }
+        }
+
+        for (const definition of definitions) {
+          const name = definition.name.trim();
+
+          if (!existingNames.has(name)) {
+            registry.create(name, definition.processAlgebra);
+            existingNames.add(name);
+          }
+        }
+}
+      setDoc(nextDoc);
       setComparison(opened.comparison);
       editor.reset();
-      editor.fitToView(opened.doc);
+      editor.fitToView(nextDoc);
       notify(opened.notice ?? `${action}完成。`);
     } catch (error) {
       fail(action, error);
+    }
+  };
+
+  const referenceLoaded = useRef(false);
+
+  useEffect(() => {
+    if (referenceLoaded.current || !isReferenceWindow()) return;
+
+    referenceLoaded.current = true;
+
+    try {
+      const raw = loadReferenceWindow();
+
+      if (!raw) {
+        throw new Error('Reference data not found.');
+      }
+
+      open('載入參照狀態機', () => openSavedDocument(raw));
+    } catch (error) {
+      fail('載入參照狀態機', error);
+    }
+  }, []);
+
+  const behaviorMenu = editor.menu?.kind === 'behavior' ? editor.menu : null;
+  const behaviorEdge = behaviorMenu
+    ? doc?.edges.find((edge) => edge.id === behaviorMenu.edgeId)
+    : undefined;
+
+  const openNamedReference = (name: string) => {
+    try {
+      const modelId = doc?.metadata?.modelId;
+      if (typeof modelId !== 'string') throw new Error('Model ID missing.');
+      const definition = new ReferenceRegistry(modelId).resolve(name);
+      const opened = openExternalGraph(sequenceReferenceGraph(definition, modelId));
+      if (!openReferenceWindow(opened.doc)) throw new Error('Popup window blocked.');
+      editor.closeMenu();
+    } catch (error) {
+      fail('開啟參照 ' + name, error);
     }
   };
 
@@ -96,7 +183,24 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <h1>State Machine Diagram Layout Editor</h1>
+        <h1>State Machine Diagram Layout Editor{typeof doc?.metadata?.referenceName === 'string' ? `: ${doc.metadata.referenceName}` : ''}</h1>
+        <button
+          type="button"
+          disabled={!doc}
+          onClick={() => {
+            if (!doc) return;
+
+            try {
+              if (!openReferenceWindow(doc)) {
+                throw new Error('Popup window blocked.');
+              }
+            } catch (error) {
+              fail('開啟參照視窗', error);
+            }
+          }}
+        >
+          Open Reference Window
+        </button>
       </header>
       <Toolbar
         presetNames={presets.map((preset) => preset.name)}
@@ -122,12 +226,22 @@ export function App() {
             handlers={editor.handlers}
           />
           {!doc && <p className="canvas-hint">載入範例或匯入外部 JSON 開始</p>}
-          {editor.menu && (
+          {editor.menu?.kind === 'region' && (
             <div className="context-menu" role="menu" style={{ left: editor.menu.x, top: editor.menu.y }}>
               <button type="button" role="menuitem" onClick={editor.runMenuAction}>
                 {editor.menu.collapse ? 'Collapse Region' : 'Expand Region'}
               </button>
             </div>
+          )}
+          {behaviorMenu && behaviorEdge && (
+            <BehaviorContextMenu
+              key={behaviorMenu.edgeId}
+              edge={behaviorEdge}
+              position={{ x: behaviorMenu.x, y: behaviorMenu.y }}
+              onRename={editor.renameTransitionInteraction}
+              onOpenReference={openNamedReference}
+              onClose={editor.closeMenu}
+            />
           )}
         </section>
         <MetricsPanel current={metrics} comparison={comparison} />

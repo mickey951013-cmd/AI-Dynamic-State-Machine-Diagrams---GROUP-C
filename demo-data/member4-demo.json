@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "modelId": "group-c-member4-demo",
+    "referenceDefinitions": [
+      {
+        "name": "ProcessOrder",
+        "processAlgebra": "i1 >> ref ValidateOrder >> C"
+      },
+      {
+        "name": "ValidateOrder",
+        "processAlgebra": "i2 >> i3 >> C"
+      }
+    ]
+  },
+  "nodes": [
+    {"id": "a", "label": "A"},
+    {"id": "b", "label": "B"}
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "a",
+      "target": "b",
+      "label": "Process Order",
+      "augmentedInteraction": {
+        "behavior": {
+          "name": "Process Order",
+          "definition": {
+            "kind": "reference",
+            "value": "ProcessOrder"
+          }
+        }
+      }
+    }
+  ]
+}
